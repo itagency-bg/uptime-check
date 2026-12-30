@@ -4,10 +4,12 @@
 
 GitHub Actions workflow (`.github/workflows/uptime.yml`) се пуска на всеки 5 минути и проверява:
 
+- `https://itagency.bg/api/health` — 200 и `"ok":true`;
+- `https://www.itagency.bg/` — 301/308 редирект към `https://itagency.bg/`;
 - `https://test.itagency.bg/api/health` — 200 и `"ok":true`;
 - `https://coolify.itagency.bg/` — 302 към Cloudflare Access (origin е жив, Access работи);
 - `https://monitor.itagency.bg/` — 302 към Cloudflare Access;
-- Let's Encrypt сертификатите на origin (`95.111.232.137:443`) за `test.`, `coolify.` и `monitor.` — валидни и с валидност > 7 дни.
+- Let's Encrypt сертификатите на origin (`95.111.232.137:443`) за `itagency.bg`, `www.`, `test.`, `coolify.` и `monitor.` — валидни и с валидност > 7 дни.
 
 При провал workflow-ът пада (червен) и GitHub изпраща email известие до потребителя, който
 последен е променял cron израза (собственика на акаунта). За да получаваш известията, провери

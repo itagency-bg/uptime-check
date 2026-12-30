@@ -51,6 +51,23 @@ jobs:
             echo "FAIL monitor.itagency.bg -> $code ($loc)"; fail=1
           fi
 
+          # 4) itagency.bg — production website must be healthy through Cloudflare
+          body="$(curl -sS -m 15 https://itagency.bg/api/health 2>/dev/null || true)"
+          if grep -q '"ok":true' <<<"$body"; then
+            echo "OK   itagency.bg/api/health -> $body"
+          else
+            echo "FAIL itagency.bg/api/health -> $body"; fail=1
+          fi
+
+          # 5) www.itagency.bg — must redirect to https://itagency.bg (non-www)
+          code="$(status_of https://www.itagency.bg/)"
+          loc="$(location_of https://www.itagency.bg/)"
+          if [[ "$code" =~ ^30[18]$ ]] && { [ "$loc" = "https://itagency.bg/" ] || [ "$loc" = "https://itagency.bg" ]; }; then
+            echo "OK   www.itagency.bg -> $code $loc"
+          else
+            echo "FAIL www.itagency.bg -> $code ($loc)"; fail=1
+          fi
+
           exit $fail
 
       - name: Check origin TLS certificates (Let's Encrypt) directly
@@ -70,6 +87,8 @@ jobs:
             dates="$(printf '%s' "$cert" | openssl x509 -noout -enddate 2>/dev/null)"
             echo "OK   $host: origin certificate valid (${dates})"
           }
+          check_cert itagency.bg
+          check_cert www.itagency.bg
           check_cert test.itagency.bg
           check_cert coolify.itagency.bg
           check_cert monitor.itagency.bg

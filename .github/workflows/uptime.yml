@@ -1,0 +1,76 @@
+name: uptime-check
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uptime-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check public endpoints via Cloudflare
+        shell: bash
+        run: |
+          set -u
+          fail=0
+          status_of() { curl -sS -m 15 -o /dev/null -w '%{http_code}' "$1" 2>/dev/null || echo "000"; }
+          location_of() { curl -sS -m 15 -o /dev/null -w '%{redirect_url}' "$1" 2>/dev/null || true; }
+
+          # 1) test.itagency.bg — must be healthy through Cloudflare
+          body="$(curl -sS -m 15 https://test.itagency.bg/api/health 2>/dev/null || true)"
+          if grep -q '"ok":true' <<<"$body"; then
+            echo "OK   test.itagency.bg/api/health -> $body"
+          else
+            echo "FAIL test.itagency.bg/api/health -> $body"; fail=1
+          fi
+
+          # 2) coolify.itagency.bg — must redirect to Cloudflare Access (origin up behind Access)
+          code="$(status_of https://coolify.itagency.bg/)"
+          loc="$(location_of https://coolify.itagency.bg/)"
+          if [ "$code" = "302" ] && grep -q 'cloudflareaccess.com' <<<"$loc"; then
+            echo "OK   coolify.itagency.bg -> 302 Cloudflare Access"
+          else
+            echo "FAIL coolify.itagency.bg -> $code ($loc)"; fail=1
+          fi
+
+          # 3) monitor.itagency.bg — same
+          code="$(status_of https://monitor.itagency.bg/)"
+          loc="$(location_of https://monitor.itagency.bg/)"
+          if [ "$code" = "302" ] && grep -q 'cloudflareaccess.com' <<<"$loc"; then
+            echo "OK   monitor.itagency.bg -> 302 Cloudflare Access"
+          else
+            echo "FAIL monitor.itagency.bg -> $code ($loc)"; fail=1
+          fi
+
+          exit $fail
+
+      - name: Check origin TLS certificates (Let's Encrypt) directly
+        shell: bash
+        run: |
+          set -u
+          fail=0
+          check_cert() {
+            local host="$1"
+            local cert
+            if ! cert="$(echo | timeout 15 openssl s_client -connect 95.111.232.137:443 -servername "$host" -verify_hostname "$host" -verify_return_error 2>/dev/null | openssl x509 2>/dev/null)"; then
+              echo "FAIL $host: TLS verification failed at origin"; fail=1; return
+            fi
+            if ! printf '%s' "$cert" | openssl x509 -noout -checkend 604800 >/dev/null 2>&1; then
+              echo "FAIL $host: certificate expires within 7 days (or unreadable)"; fail=1; return
+            fi
+            dates="$(printf '%s' "$cert" | openssl x509 -noout -enddate 2>/dev/null)"
+            echo "OK   $host: origin certificate valid (${dates})"
+          }
+          check_cert test.itagency.bg
+          check_cert coolify.itagency.bg
+          check_cert monitor.itagency.bg
+          exit $fail

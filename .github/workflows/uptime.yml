@@ -68,6 +68,23 @@ jobs:
             echo "FAIL www.itagency.bg -> $code ($loc)"; fail=1
           fi
 
+          # 6) crm.itagency.bg — NextCRM must redirect to Cloudflare Access (origin up behind Access)
+          code="$(status_of https://crm.itagency.bg/)"
+          loc="$(location_of https://crm.itagency.bg/)"
+          if [ "$code" = "302" ] && grep -q 'cloudflareaccess.com' <<<"$loc"; then
+            echo "OK   crm.itagency.bg -> 302 Cloudflare Access"
+          else
+            echo "FAIL crm.itagency.bg -> $code ($loc)"; fail=1
+          fi
+
+          # 7) files.itagency.bg — NextCRM MinIO health endpoint (client file storage)
+          code="$(status_of https://files.itagency.bg/minio/health/live)"
+          if [ "$code" = "200" ]; then
+            echo "OK   files.itagency.bg/minio/health/live -> 200"
+          else
+            echo "FAIL files.itagency.bg/minio/health/live -> $code"; fail=1
+          fi
+
           exit $fail
 
       - name: Check origin TLS certificates (Let's Encrypt) directly
@@ -89,6 +106,8 @@ jobs:
           }
           check_cert itagency.bg
           check_cert www.itagency.bg
+          check_cert crm.itagency.bg
+          check_cert files.itagency.bg
           check_cert test.itagency.bg
           check_cert coolify.itagency.bg
           check_cert monitor.itagency.bg
